@@ -11,92 +11,40 @@ series:  CS Fundamentals
 seriesOrder:  3
 ---
 
-0. What an OS Is
-- What the OS does: manages hardware, isolates programs from each other, gives them simple interfaces (files, sockets, processes)
-- Kernel vs user space; CPU privilege levels (rings)
-- System calls: the only way into the kernel (links back to "traps" in Comp Arch); see them with strace
-- Kernel types: monolithic (Linux), microkernel, hybrid (Windows, macOS)
-- Boot process: firmware (BIOS/UEFI) → bootloader (GRUB) → kernel → init (systemd) → login
+# 0. What an OS Is
+- **OS (Operating System)**: Software that has 2 main job; it manages hardware (scheduling CPU time, allocating RAM, and handling network/disk I/O, ...); it provides abstractions and isolation (gives every process the illusion that it has the entire CPU and all the RAM to itself; You never write code to spin a hard drive platter; you just call a socket or a file descriptor and the OS handles the physics (abstraction))
+- **Kernel Space**: Ring 0 (CPU Privlage Ring); Has absolute, unrestricted access to all hardware, memory, and CPU instructions. If code crashes here, the entire machine halts (Kernel Panic / Blue Screen of Death)
+- **User Space**: Ring 3; Where your code, databases, and web servers run. It is heavily restricted. A user-space process cannot directly read the disk, send a network packet, or access another process's memory. If a program tries to access memory it doesn't own, the hardware catches it and the OS kills the process (Segmentation Fault), but the rest of the system keeps running
+- Rings 1 and 2 could be used for operating system services or device drivers that needed more privileges than ordinary applications but fewer than the kernel
+- System Call**: Since user-space apps are restricted, they must ask the kernel to do privileged tasks for them. A system call (`syscall`) is the API for the kernel (e.g., `open()`, `read()`, `write()`, `fork()`, `execve()`).
+- `strace` command in linux logs all ssystem clal happening ins system we cna use it to see why a node.js server is stuck or anyhitng like that
+- **kernel types**
+  - **Monolithic**: The entire kernel runs in Ring 0. Device drivers, file systems, and network stacks are all part of one massive binary. It is incredibly fast because there is no overhead to communicate between components, but a bug in a niche audio driver can crash the whole machine. Linux is monolithic.
+  - **Microkernel**: Only the absolute bare minimum (scheduling, basic memory management, and IPC) runs in Ring 0. Everything else, including file systems and drivers, runs as standard user-space processes. It is extremely stable—if the network driver crashes, it just restarts like a normal app—but slower because components must talk to each other via inter-process communication (IPC). MINIX and QNX (used in cars and industrial systems) are microkernels
+  - **Hybrid**: A pragmatic mix. They run a large monolithic core but pull certain vulnerable components (like third-party drivers or graphics subsystems) into user space for stability. Windows NT and macOS (XNU) use this approach
+- **The Boot Process**:
+  - **Firmware (UEFI/BIOS)**: When the power button is pressed, the hardware runs firmware embedded on the motherboard. It performs a basic hardware check (POST) and looks for a bootable drive
+  - **Bootloader (GRUB)**: The firmware loads the bootloader from the drive's master boot record or EFI partition. The bootloader's only job is to locate the OS kernel on the disk and load it into RAM
+  - **Kernel**: The kernel takes control of the CPU. It initializes memory management, sets up hardware drivers, and mounts the root filesystem as read-only
+  - **Init (systemd)**: The kernel spawns the very first user-space process, which is always assigned Process ID (PID) 1. On modern Linux, this is usually `systemd`. PID 1 is the ancestor of all other processes. It starts the background services (network daemons, sshd, Docker daemon) and brings up the login prompt. If PID 1 ever dies, the kernel intentionally crashes the system
 
-1. Processes
-- What a process is; the PCB (process control block); process states (new, ready, running, waiting, terminated)
-- fork() and copy-on-write, exec(), wait(); how a shell runs a command
-- Zombie and orphan processes; why PID 1 is special (the "Docker container won't stop" problem → use tini or --init)
-- Signals: SIGTERM vs SIGKILL vs SIGINT, SIGHUP; graceful shutdown in apps and Kubernetes
-- Exit codes: 137 = killed by SIGKILL (often the OOM killer), 143 = SIGTERM
-- Tools: ps, top / htop, /proc/<pid>/
-
-2. Threads
-- Thread vs process (link back to Comp Arch); what threads share and what they don't
-- User threads vs kernel threads; threading models (1:1, M:N); green threads, goroutines, Java virtual threads
-- Thread pools, and why you don't create one thread per request
-
-3. CPU Scheduling
-- Goals and trade-offs: throughput, latency, fairness; preemptive vs non-preemptive scheduling
-- Algorithms: FCFS, SJF/SRTF, Priority, Round Robin, Multilevel (Feedback) Queue; starvation and aging
-- What Linux actually uses: CFS, replaced by EEVDF in kernel 6.6; nice values
-- Engineer side: CPU limits in containers, CFS throttling (why a pod is slow at 50% CPU), load average
-
-4. Synchronization
-- Race conditions and the critical section problem: mutual exclusion, progress, bounded waiting
-- Peterson's solution (brief), and the hardware help it needs (test-and-set, CAS; link back to Comp Arch atomics)
-- Mutex vs spinlock; semaphores (wait / signal, also called P / V); counting vs binary semaphores
-- Condition variables, monitors, read-write locks
-- Classic problems: producer–consumer, readers–writers, dining philosophers (each one mapped to a real system)
-- Priority inversion (the Mars Pathfinder story) and priority inheritance
-
-5. Deadlocks
-- The 4 conditions (Coffman); resource allocation graphs
-- Prevention, avoidance (Banker's), detection and recovery
-- In practice: lock ordering, timeouts, tryLock; how Postgres and MySQL detect deadlocks and kill one transaction
-
-6. IPC (Inter-Process Communication)
-- Pipes (| in the shell), named pipes, message queues, shared memory, Unix domain sockets, signals
-- Real uses: Docker's socket (/var/run/docker.sock), Postgres shared memory, Nginx master and worker processes
-
-7. Memory Management
-- Address binding; contiguous allocation; fragmentation (internal vs external)
-- Paging: page table structure (multi-level, hashed, inverted); segmentation (brief)
-- Demand paging, page faults (minor vs major), copy-on-write
-- Page replacement: FIFO, Optimal, LRU, Clock; Belady's anomaly
-- Thrashing and working sets
-- Engineer side: swap, overcommit, the OOM killer, container memory limits, how malloc gets memory from the kernel (brk / mmap), why RSS never shrinks after a spike
-
-8. Storage & File Systems
-- File concept, file types and structure, access methods (sequential, direct, indexed)
-- Directory structures (single-level → tree → acyclic graph)
-- Inodes, hard links vs symlinks, "everything is a file"
-- File descriptors: stdin, stdout, stderr; ulimit -n and "too many open files"; redirection (2>&1)
-- Allocation methods (contiguous, linked, indexed); free space management (brief)
-- Journaling (ext4, XFS); page cache and fsync (link back to Comp Arch)
-- Mounts; virtual filesystems (/proc, /sys, tmpfs); overlay filesystems (how Docker image layers work)
-
-9. I/O & Devices
-- Device types (block, character, network); device drivers; /dev
-- Disk scheduling algorithms (brief) and Linux I/O schedulers
-- I/O models: blocking → non-blocking → select / poll → epoll → io_uring; how this powers Node.js, Nginx, and Go's network code
-
-10. Protection & Security
-- Access matrix → ACLs and capabilities lists
-- Linux permissions (rwx, chmod, owner/group/others), setuid, sudo
-- Linux capabilities (CAP_NET_BIND_SERVICE explains your "ports below 1024 need root" note in Networking)
-- Sandboxing: seccomp, SELinux / AppArmor (brief)
-
-11. Virtualization & Containers
-- VMs vs containers; hypervisors (type 1 vs type 2)
-- Namespaces (PID, network, mount, user, ...) give isolation; cgroups give resource limits
-- "A container is just a process with namespaces and cgroups"
-
-12. Putting It All Together: What Happens When You Run docker run -p 8080:80 nginx
-
-13. What to Do Next (projects)
-1. Inspect your system: strace ls, /proc, lsof, vmstat, free, ulimit -a
-2. Write a shell in C: fork, exec, wait, pipes, redirection, signals
-3. Producer–consumer with a mutex and condition variables, then a thread pool
-4. Simulators for CPU scheduling and page replacement (compare FIFO, LRU, and Clock on the same input)
-5. Build a container from scratch: unshare, chroot / pivot_root, cgroups (about 100 lines of Go)
-6. Event-loop server with epoll, then compare it to thread-per-connection
-7. A tiny filesystem with FUSE
-8. Stretch: go through xv6 (MIT 6.S081) and add a system call
-
-Resources: OSTEP (Operating Systems: Three Easy Pieces), which is free and the best fit for your style; xv6 and its book; The Linux Programming Interface; Brendan Gregg's articles on Linux performance; Liz Rice's "Containers from Scratch" talk.
+# 1. Processes
+- **Process**: program in execution; To the OS, a process is represented by a PCB (Process Control Block)—a C struct in the kernel that holds the process ID (PID), memory limits, open file descriptors, and current CPU registers
+- **Process States**:
+  - **New**: being created.
+  - **Ready**: loaded in RAM, waiting for a CPU core to become available.
+  - **Running**: actively executing instructions on a CPU.
+  - **Waiting (Blocked)**: paused, waiting for I/O (disk, network, or a lock).
+  - **Terminated**: finished execution
+- **`fork()`**: Clones the current process exactly. To make this instant, Linux uses Copy-on-Write (CoW): it doesn't actually copy the RAM; both processes point to the same physical memory pages until one of them tries to modify a page. (Real-world: Redis uses fork() for its background RDB snapshots (BGSAVE)—it gets a frozen-in-time copy of your database with almost zero memory overhead).
+- **`exec()`**: Replaces the cloned process's memory space with a brand new program (e.g., loading the ls binary)
+- - **`wait()`**: The parent process pauses to collect the exit status of the child. This is exactly what your shell does when you type a command
+- **Orphan**: The parent dies before the child. The OS re-parents the orphan to PID 1 (init), which acts as a foster parent
+- **Zombie**: The child dies, but the parent forgot to call wait() to read its exit code. The process is dead, its memory is freed, but its PCB remains in the process table
+- **The Docker PID 1 problem**: If your Node or Python app runs as PID 1 in a container and spawns children, it usually doesn't have the code to "reap" zombies. If a child dies, it becomes a zombie forever, eventually exhausting the OS process table. Fix: Use docker run --init or ENTRYPOINT ["/sbin/tini", "--"] in your Dockerfile to inject a tiny init system that reaps zombies properly
+- **SIGINT (2)**: Triggered by Ctrl+C. A polite request to interrupt
+- **SIGTERM (15)**: A polite request to terminate. The app can catch this, stop accepting new requests, finish inflight HTTP responses, close DB connections, and exit cleanly. Kubernetes and Docker always send SIGTERM first when shutting down a pod/container
+- **SIGKILL (9)**: "Drop everything and die." The app cannot catch, block, or ignore this. The OS kernel immediately destroys the process. If your app ignores `SIGTERM`, Kubernetes waits 30 seconds (`terminationGracePeriodSeconds`) and then drops the hammer with `SIGKILL`
+- **SIGHUP (1)**: Originally "terminal hangup" (when SSH drops). Now widely used as a convention to tell daemons (like Nginx or Prometheus) to reload their config files without dropping active connections
+- **`143` (128 + 15)**: Killed by SIGTERM. Normal behavior during a Kubernetes rolling deployment or scale-down
+- **`137` (128 + 9)**: Killed by `SIGKILL`. Engineer note: 99% of the time, an exit code of 137 means the Linux OOM (Out Of Memory) Killer assassinated your process because your container exceeded its RAM limit
